@@ -163,9 +163,9 @@ app.get("/notes", authenticateToken, async(req: any,res)=>{
             ...doc.data()
         }));
         res.json(notes)
-    } catch (err) {
+    } catch (err: any) {
         console.error("ERROR FIREBASE GET: ", err)
-        res.status(500).json({error: "fetch failed"})
+        res.status(500).json({ error: err.message || "fetch failed" })
     }
 })
 
@@ -217,6 +217,41 @@ app.delete("/notes/:id", authenticateToken, async(req: any,res)=>{
         res.status(500).json({error: "delete failed"})
     }
 })
+
+app.get("/migrate-notes", authenticateToken, async (req: any, res) => {
+    try {
+        const userId = req.user.userId;
+        const snapshot = await db.collection(COLLECTION_NAME).get();
+        let count = 0;
+
+        const batch = db.batch();
+        snapshot.forEach(doc => {
+            if (!doc.data().userId) {
+                batch.update(doc.ref, { userId: userId });
+                count++;
+            }
+        });
+
+        await batch.commit();
+        res.json({ message: `Successfully migrated ${count} notes to user ${userId}` });
+    } catch (err: any) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.get("/debug-db", async (req, res) => {
+    try {
+        const snapshot = await db.collection(COLLECTION_NAME).get();
+        const usersSnapshot = await db.collection(USERS_COLLECTION).get();
+        res.json({
+            notesCount: snapshot.size,
+            usersCount: usersSnapshot.size,
+            collectionName: COLLECTION_NAME
+        });
+    } catch (err: any) {
+        res.status(500).json({ error: err.message });
+    }
+});
 
 app.get("/", (_req,res)=>{
     res.json({message:"Firebase API Running!!"})
